@@ -140,6 +140,11 @@ form{display:flex;flex-direction:column;gap:12px}
 .offer-price small{display:block;font-weight:400;font-size:11px;opacity:.9}
 .offer-new{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--orange);color:var(--on-accent)}
 .offer-save{color:var(--ok);font-size:12px}
+.support-bar{display:flex;align-items:center;gap:10px;justify-content:center;padding:9px 14px;background:#141210;color:#ffd9a6;font-size:13.5px;font-weight:700;border-bottom:2px solid var(--orange)}
+.sp-live{display:flex;gap:14px;align-items:center;padding:14px;border-radius:16px;background:color-mix(in srgb,var(--orange) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--orange) 50%,var(--line));margin-bottom:8px}
+.sp-ring{flex:none;width:70px;height:70px;border-radius:50%;display:grid;place-content:center;text-align:center;position:relative}
+.sp-ring::before{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--surface)}
+.sp-ring b,.sp-ring span{position:relative;line-height:1.1}.sp-ring b{font-size:20px}.sp-ring span{font-size:11px;color:var(--muted)}
 .toast{background:color-mix(in srgb,var(--ok) 13%,var(--surface));border:1px solid var(--ok);color:var(--fg);border-radius:12px;padding:12px;font-size:14px}
 .err{background:color-mix(in srgb,var(--bad) 12%,var(--surface));border:1px solid var(--bad);color:var(--fg);border-radius:12px;padding:10px 12px;font-size:14px}
 
@@ -395,7 +400,7 @@ function diffState(){
       out.push({c, k, before: b[k] === undefined ? null : b[k], after: n[k] === undefined ? null : n[k]});
     }
   }
-  if (me.type === 'admin') for (const c of ['support','prices','offers','coupons','accountants']) if (J(BASE[c]) !== J(DB[c])) out.push({c, k:c, before:BASE[c] ?? null, after:DB[c]});
+  if (me.type === 'admin') for (const c of ['prices','offers','coupons','accountants']) if (J(BASE[c]) !== J(DB[c])) out.push({c, k:c, before:BASE[c] ?? null, after:DB[c]});
   return out;
 }
 const authBody = () => SESSION ? {token:SESSION.token, role:me.type} : {role:'guest'};
@@ -520,7 +525,7 @@ setInterval(async () => {
     const before = JSON.stringify(DB);
     applyState(d.state, d.etag);
     if (JSON.stringify(DB) !== before) softRender();
-  } catch (e) {}
+  } catch (e) { if (e.status === 401 || e.status === 403) { await loadView(); go(TABS[me.type][0][0]); } }
 }, 8000);
 
 
@@ -560,9 +565,14 @@ function renderChrome(){
   const badge = k => { const n = k==='messages' ? unreadCount() : (k==='dash' && me.type==='admin') ? DB.tickets.filter(x=>x.status==='جديدة').length : (k==='payments') ? DB.payments.filter(x=>x.status!=='مؤكد').length : 0; return n ? `<span class="badge num">${ar(n)}</span>` : ''; };
   $('tabs').innerHTML = t.map(([k,l]) => `<button type="button" data-tab="${k}" ${k===tab?'aria-current="page"':''}><svg viewBox="0 0 24 24">${ICONS[k]}</svg>${l}${badge(k)}</button>`).join('');
   const label = {guest:['زائر','guest'], parent:['ولي أمر','parent'], coach:['مدرب','coach'], accountant:['المحاسب','admin'], admin:['الإدارة','admin']}[me.type];
-  const name = me.type==='parent' ? (DB.parents[me.phone]?.n || '') : me.type==='coach' ? coachName(me.id) : me.type==='admin' ? 'مدير الأكاديمية' : me.type==='accountant' ? ((DB.accountants || [])[0]?.n || 'المحاسب') : 'غير مسجل دخول';
+  const name = me.type==='parent' ? (DB.parents[me.phone]?.n || '') : me.type==='coach' ? coachName(me.id) : me.type==='admin' ? (me.support ? 'الدعم الفني' : 'مدير الأكاديمية') : me.type==='accountant' ? ((DB.accountants || [])[0]?.n || 'المحاسب') : 'غير مسجل دخول';
   $('whoami').innerHTML = `<b>${esc(name)}</b><span class="role-pill ${label[1]}">${label[0]}</span>`;
   $('switchBtn').textContent = me.type==='guest' ? 'تسجيل الدخول' : 'خروج';
+  let sb = document.getElementById('supportBar');
+  const act = me.support && DB.support && DB.support.active;
+  if (act) { if (!sb) { sb = document.createElement('div'); sb.id = 'supportBar'; sb.className = 'support-bar'; $('app').before(sb); }
+    sb.innerHTML = `<span class="fx-dot"></span><span>دخول الدعم الفني بموافقة الإدارة · يقفل الساعة ${untilLabel(act.until)}</span>`; }
+  else if (sb) sb.remove();
   const dual = me.phone && rolesFor(me.phone).length > 1;
   $('roleBtn').hidden = !dual;
   if (dual) { const other = rolesFor(me.phone).find(r => r.type !== me.type); $('roleBtn').textContent = 'واجهة ' + ({coach:'المدرب', parent:'ولي الأمر', accountant:'المحاسب', admin:'الإدارة'}[other.type] || '') + ' ⇄'; }
@@ -735,7 +745,7 @@ S.account = () => { const p = PERMS[me.type]; return `
       <ul class="perm">${p.y.map(x=>`<li><span class="y">✓</span><span>${x}</span></li>`).join('')}</ul></div>
     <div class="card"><h3 style="margin-bottom:10px">${me.type==='admin' ? 'للمراجعة والمساءلة' : 'وش ما تقدر تشوف'}</h3>
       <ul class="perm">${p.n.map(x=>`<li><span class="${me.type==='admin'?'y':'n'}">${me.type==='admin'?'•':'✕'}</span><span>${x}</span></li>`).join('')}</ul></div>
-    ${me.type==='admin' ? accountantsCard() + auditCard() + backupCard() + billingCard() + supportCard(true) : ''}
+    ${me.type==='admin' ? supportCard(true) + accountantsCard() + auditCard() + (me.support ? '' : backupCard()) + billingCard() : ''}
     ${me.type==='accountant' ? `<div class="card"><h3 style="margin-bottom:4px">تصدير</h3><p class="label" style="margin:0 0 10px">ملف Excel فيه ملخص الشهر واللاعبين والمدفوعات.</p><button class="btn btn-orange btn-sm" type="button" id="xlsExport">تصدير Excel</button></div>` : ''}
     <button class="btn btn-ghost" type="button" id="logout">تسجيل الخروج</button>
     ${me.type==='admin' ? `<div class="card"><h3 style="margin-bottom:4px">البيانات التجريبية</h3>
@@ -1596,17 +1606,41 @@ function adminMonthCard(){
 const activePlayers = () => DB.players.filter(p => p.sub.st !== 'bad').length;
 const PER_PLAYER = 5; // riyals per active player per month, as in the price quote
 const bill = () => activePlayers() * PER_PLAYER;
+const PROVIDER_WA = '966567030077'; // the service provider's WhatsApp, for maintenance requests
+let spMsg = '', spErr = '';
+const untilLabel = ms => new Date(ms).toLocaleTimeString('ar-SA', {timeZone:'Asia/Riyadh', hour:'numeric', minute:'2-digit'});
+const minsLeft = ms => Math.max(0, Math.round((ms - Date.now()) / 60000));
+const leftLabel = ms => { const m = minsLeft(ms); return m >= 60 ? `${ar(Math.floor(m/60))} ساعة${m%60 ? ` و${ar(m%60)} دقيقة` : ''}` : `${ar(m)} دقيقة`; };
 function supportCard(full){
-  const sp = DB.support, req = sp.requests.filter(r => r.status === 'بانتظار الموافقة');
-  if (!full && !req.length && !sp.active) return '';
-  return `<div class="card">
-    <div class="row between"><h3>وصول الدعم الفني</h3><span class="chip ${sp.active?'warn':'ok'}">${sp.active ? 'وصول مفتوح' : 'مقفل'}</span></div>
-    <p class="label" style="margin:6px 0 8px">مقدّم الخدمة التقنية ما يقدر يشوف بيانات اللاعبين والأهالي إلا إذا وافقت الإدارة، ولمدة محددة. وكل وصول ينسجل هنا.</p>
-    ${sp.active ? `<div class="toast"><strong>وصول مفتوح لمدة ${ar(sp.active.hours)} ساعة</strong><br>${esc(sp.active.reason)}<div class="row" style="margin-top:8px"><button class="btn btn-orange btn-sm" type="button" id="endAccess">إنهاء الوصول الآن</button></div></div>` : ''}
-    ${req.map(r => `<div class="transfer"><strong>طلب وصول من مقدّم الخدمة · ${ar(r.hours)} ساعة</strong><div style="font-size:14px">${esc(r.reason)}</div><div class="label">${r.w}</div>
-      <div class="row"><button class="btn btn-orange btn-sm" type="button" data-sp-ok="${r.id}">موافقة لمدة ${ar(r.hours)} ساعة</button><button class="btn btn-ghost btn-sm" type="button" data-sp-no="${r.id}">رفض</button></div></div>`).join('')}
-    ${full ? `<strong style="font-size:14px;display:block;margin-top:10px">سجل الوصول</strong>${sp.log.length ? sp.log.map(l => `<div class="list-row"><div><span>${esc(l.t)}</span><div class="label">${esc(l.who)} · ${l.w}</div></div></div>`).join('') : '<p class="label" style="margin:0">ما فيه وصول مسجل.</p>'}` : ''}
+  const sp = DB.support || {requests:[], log:[], tickets:[]};
+  const req = (sp.requests || []).filter(r => r.status === 'بانتظار الموافقة');
+  const act = sp.active && sp.active.until > Date.now() ? sp.active : null;
+  const open = (sp.tickets || []).filter(t => t.status !== 'تم');
+  const asSupport = !!me.support;
+  if (!full && !req.length && !act) return '';
+  return `<div class="card sp-card">
+    <div class="row between"><h3>الصيانة والدعم الفني</h3><span class="chip ${act?'warn':'ok'}">${act ? 'وصول مفتوح' : 'مقفل'}</span></div>
+    <p class="label" style="margin:6px 0 8px">مقدّم الخدمة ما يقدر يدخل على بيانات اللاعبين والأهالي إلا إذا وافقت الإدارة، ولمدة محددة. وكل دخول ينسجل هنا.</p>
+    ${spMsg ? `<div class="toast" style="margin-bottom:8px">${spMsg}</div>` : ''}${spErr ? `<div class="err" style="margin-bottom:8px">${esc(spErr)}</div>` : ''}
+    ${act ? `<div class="sp-live"><div class="sp-ring" style="background:conic-gradient(var(--orange) 0 ${Math.round(minsLeft(act.until) / (act.hours * 60) * 100)}%,var(--line) 0)"><b class="num">${ar(minsLeft(act.until))}</b><span>دقيقة</span></div>
+      <div style="flex:1;min-width:0"><strong>الدعم الفني داخل الحين</strong><div class="label">${esc(act.reason)}</div><div class="label">يقفل لحاله الساعة ${untilLabel(act.until)} (باقي ${leftLabel(act.until)})</div>
+      ${asSupport ? '' : `<button class="btn btn-orange btn-sm" type="button" id="endAccess" style="margin-top:8px">إنهاء الوصول الآن</button>`}</div></div>` : ''}
+    ${req.map(r => `<div class="transfer"><strong>طلب دخول من مقدّم الخدمة · ${ar(r.hours)} ساعة</strong><div style="font-size:14px">${esc(r.reason)}</div><div class="label">${esc(r.w)}</div>
+      ${asSupport ? '' : `<div class="row"><button class="btn btn-orange btn-sm" type="button" data-sp-ok="${r.id}">موافقة لمدة ${ar(r.hours)} ساعة</button><button class="btn btn-ghost btn-sm" type="button" data-sp-no="${r.id}">رفض</button></div>`}</div>`).join('')}
+    ${full ? `
+    ${asSupport ? '' : `<form id="spTicketForm" novalidate style="gap:8px;margin-top:10px;padding-top:12px;border-top:1px solid var(--line)">
+      <div class="field"><label for="sp-text">طلب صيانة جديد</label><textarea id="sp-text" rows="2" maxlength="500" placeholder="مثلاً: ملف Excel ما ينرفع في فرع الجنوب"></textarea></div>
+      <button class="btn btn-orange btn-sm" type="submit">إرسال لمقدّم الخدمة</button>
+      <div class="label">يوصله في صفحته، ويفتح لك الواتساب برسالة جاهزة له.</div></form>`}
+    ${open.length ? `<strong style="font-size:14px;display:block;margin-top:12px">طلبات صيانة مفتوحة</strong>${open.map(t => `<div class="list-row"><div style="min-width:0"><span>${esc(t.text)}</span><div class="label">${esc(t.w)}</div></div>${asSupport ? '' : `<button class="linkbtn" type="button" data-sp-done="${t.id}" style="flex:none">تم الإصلاح</button>`}</div>`).join('')}` : ''}
+    <strong style="font-size:14px;display:block;margin-top:12px">سجل الوصول</strong>${(sp.log || []).length ? sp.log.slice(0, 8).map(l => `<div class="list-row"><div><span>${esc(l.t)}</span><div class="label">${esc(l.who)} · ${esc(l.w)}</div></div></div>`).join('') : '<p class="label" style="margin:0">ما فيه وصول مسجل.</p>'}` : ''}
   </div>`;
+}
+async function supportDo(body, okMsg){
+  spErr = ''; spMsg = '';
+  try { const d = await api({action:'support', ...authBody(), ...body}); applyState(d.state, d.etag); spMsg = okMsg; }
+  catch (e) { spErr = e.message; }
+  render(); setTimeout(() => { if (spMsg === okMsg) { spMsg = ''; if (tab === 'account' || tab === 'dash') softRender(); } }, 5000);
 }
 function billingCard(){
   const n = activePlayers(), b = bill();
@@ -2007,16 +2041,18 @@ function bind(){
     monthMsg = `وصل تذكير لـ ${ar(ids.size)} مدربين.`; render();
   });
 
-  // support access
-  $('app').querySelectorAll('[data-sp-ok]').forEach(b => b.onclick = () => {
-    const r = DB.support.requests.find(x => x.id === +b.dataset.spOk); r.status = 'تمت الموافقة';
-    DB.support.active = r; DB.support.log.unshift({t:`وصول دعم فني لمدة ${ar(r.hours)} ساعة: ${r.reason}`, who:'مقدّم الخدمة · بموافقة مدير الأكاديمية', w:'اليوم · بدأ الآن'}); render();
+  // support access: every decision goes to the server, so an old screen can't undo it
+  $('app').querySelectorAll('[data-sp-ok]').forEach(b => b.onclick = () => supportDo({act:'decide', id:+b.dataset.spOk, ok:true}, 'وافقت. يقدر مقدّم الخدمة يدخل الحين من صفحته.'));
+  $('app').querySelectorAll('[data-sp-no]').forEach(b => b.onclick = () => supportDo({act:'decide', id:+b.dataset.spNo, ok:false}, 'رفضت الطلب.'));
+  $('app').querySelectorAll('[data-sp-done]').forEach(b => b.onclick = () => supportDo({act:'ticketDone', id:+b.dataset.spDone}, 'تم إغلاق الطلب.'));
+  on('endAccess','click', () => supportDo({act:'end'}, 'قفلت الوصول. الدعم الفني طلع من التطبيق.'));
+  on('spTicketForm','submit', e => {
+    e.preventDefault(); const text = $('sp-text').value.trim();
+    if (text.length < 5) { spErr = 'اكتب المشكلة بشكل أوضح.'; spMsg = ''; return render(); }
+    const wa = `https://wa.me/${PROVIDER_WA}?text=${encodeURIComponent('طلب صيانة من أكاديمية المواهب:\n' + text)}`;
+    window.open(wa, '_blank', 'noopener');
+    supportDo({act:'ticket', text}, 'انرسل الطلب لصفحة مقدّم الخدمة، وفتحت لك الواتساب برسالة جاهزة له.');
   });
-  $('app').querySelectorAll('[data-sp-no]').forEach(b => b.onclick = () => {
-    const r = DB.support.requests.find(x => x.id === +b.dataset.spNo); r.status = 'مرفوض';
-    DB.support.log.unshift({t:`طلب وصول مرفوض: ${r.reason}`, who:'مدير الأكاديمية', w:'اليوم'}); render();
-  });
-  on('endAccess','click', () => { DB.support.log[0].w = 'اليوم · انتهى الآن بقرار الإدارة'; DB.support.active = null; render(); });
   // admin payments
   const settle = (id, ok) => {
     const x = DB.payments.find(y => y.id === id), p = DB.players.find(y => y.id === x.pid);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>فاتورة مقدّم الخدمة · أكاديمية المواهب</title>
+<title>صفحة مقدّم الخدمة · أكاديمية المواهب</title>
 <link rel="icon" type="image/png" href="icons/icon-32.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lalezar&family=Tajawal:wght@400;500;700;800&display=swap">
@@ -50,6 +50,22 @@ h2{font-size:24px;margin-top:24px}
 .bar .v{font-weight:800;text-align:left}
 .lock{display:flex;gap:12px;align-items:flex-start;margin-top:22px;padding:14px 16px;border-radius:16px;border:1px dashed rgba(255,179,71,.45);color:#e6d6c0;font-size:14px}
 .lock svg{flex:none;width:22px;height:22px;stroke:var(--or2);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sup h2{margin-top:0;display:flex;align-items:center;gap:10px}
+.badge{font-family:"Tajawal",sans-serif;font-size:13px;font-weight:800;padding:3px 10px;border-radius:99px;background:var(--or);color:#fff}
+.tk{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:rgba(0,0,0,.28);border:1px solid var(--line);margin-top:10px}
+.tk i{flex:none;width:10px;height:10px;margin-top:8px;border-radius:50%;background:var(--or2);box-shadow:0 0 12px var(--or)}
+.tk small{display:block;color:#a8927a;font-size:12px}
+.state{margin-top:16px;padding:16px;border-radius:18px;border:1px solid var(--line);background:rgba(0,0,0,.22)}
+.state.live{border-color:rgba(93,255,177,.45);background:linear-gradient(135deg,rgba(93,255,177,.12),rgba(0,0,0,.2))}
+.state.wait{border-color:rgba(255,179,71,.5)}
+.state b{display:block;font-size:17px}
+.state p{margin:4px 0 0;color:#d9c3a6;font-size:14px}
+.enter{margin-top:12px;width:100%;font-size:17px;background:linear-gradient(90deg,#1fbf75,#5dffb1);color:#06210f}
+select,textarea{font:inherit;color:var(--ink);background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:14px;padding:10px 12px;width:100%}
+textarea{min-height:76px;resize:vertical}
+.req{display:grid;gap:10px;margin-top:12px}
+.log{margin-top:14px;font-size:13px;color:#a8927a}
+.log div{padding:6px 0;border-top:1px solid var(--line)}
 [hidden]{display:none!important}
 @media(max-width:520px){.grid{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.dot{animation:none}}
@@ -57,7 +73,7 @@ h2{font-size:24px;margin-top:24px}
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><img src="icons/logo-invite.png" alt=""><div><b>أكاديمية المواهب</b><span>صفحة مقدّم الخدمة · الفاتورة الشهرية</span></div></div>
+  <div class="top"><img src="icons/logo-invite.png" alt=""><div><b>أكاديمية المواهب</b><span>صفحة مقدّم الخدمة · الفاتورة والصيانة</span></div></div>
 
   <form class="card" id="gate">
     <label for="key">رمز مقدّم الخدمة</label>
@@ -79,6 +95,21 @@ h2{font-size:24px;margin-top:24px}
     <div class="lock"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>الأرقام تنحسب من السيرفر مباشرة. الدخول على بيانات اللاعبين نفسها يحتاج إذن الإدارة من داخل التطبيق.</span></div>
     <div class="row" style="margin-top:18px"><button type="button" id="again">تحديث</button><button type="button" class="ghost" id="out-btn">خروج</button></div>
   </section>
+
+  <section class="card sup" id="sup" hidden>
+    <h2>الصيانة والدخول <span class="badge" id="tkCount" hidden></span></h2>
+    <p class="note" style="margin-top:6px">طلبات الإدارة توصلك هنا. ودخولك على بيانات الأكاديمية يحتاج موافقة المدير، ويقفل لحاله بعد المدة.</p>
+    <div id="tickets"></div>
+    <div class="state" id="state"></div>
+    <form class="req" id="reqForm" hidden>
+      <label for="reason" style="margin:0">ليش تحتاج تدخل؟</label>
+      <textarea id="reason" maxlength="300" placeholder="مثلاً: أصلح مشكلة رفع ملف Excel في فرع الجنوب"></textarea>
+      <div class="row"><select id="hours" aria-label="المدة" style="flex:1 1 140px"><option value="1">ساعة</option><option value="2" selected>ساعتين</option><option value="4">٤ ساعات</option><option value="8">٨ ساعات</option><option value="24">يوم كامل</option></select>
+      <button type="submit" id="reqGo" style="flex:1 1 160px">أرسل الطلب للمدير</button></div>
+      <div class="err" id="reqErr" hidden></div>
+    </form>
+    <div class="log" id="log"></div>
+  </section>
 </div>
 
 <script>
@@ -87,12 +118,12 @@ h2{font-size:24px;margin-top:24px}
   const ar = (n) => Number(n).toLocaleString('ar-SA');
   const store = { get(){ try { return sessionStorage.getItem('pk') || ''; } catch { return ''; } }, set(v){ try { v ? sessionStorage.setItem('pk', v) : sessionStorage.removeItem('pk'); } catch {} } };
 
-  async function show(key){
+  async function show(key, quiet){
     $('err').hidden = true; $('go').disabled = true;
     try {
       const r = await fetch('/api/state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'providerBill', key }) });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || 'ما قدرنا نجيب الفاتورة. حاول مرة ثانية.');
+      if (!r.ok) throw Object.assign(new Error(d.error || 'ما قدرنا نجيب الفاتورة. حاول مرة ثانية.'), { status: r.status });
       store.set(key);
       const now = new Date(d.at);
       $('when').textContent = 'فاتورة ' + now.toLocaleDateString('ar-SA-u-ca-gregory', { month: 'long', year: 'numeric' }) + ' · محدّثة ' + now.toLocaleTimeString('ar-SA', { hour: 'numeric', minute: '2-digit' });
@@ -108,16 +139,63 @@ h2{font-size:24px;margin-top:24px}
         const v = document.createElement('div'); v.className = 'v'; v.textContent = ar(n);
         row.append(l, t, v); $('bars').append(row);
       }
+      renderSupport(d.support);
       $('gate').hidden = true; $('out').hidden = false;
     } catch (e) {
-      store.set(''); $('gate').hidden = false; $('out').hidden = true;
+      if (quiet && e.status !== 401) return;
+      store.set(''); $('gate').hidden = false; $('out').hidden = true; $('sup').hidden = true;
       $('err').textContent = e.message; $('err').hidden = false;
     } finally { $('go').disabled = false; }
   }
 
+
+  const left = (ms) => { const m = Math.max(0, Math.round((ms - Date.now()) / 60000)); return m >= 60 ? ar(Math.floor(m / 60)) + ' ساعة' + (m % 60 ? ' و' + ar(m % 60) + ' دقيقة' : '') : ar(m) + ' دقيقة'; };
+  const clock = (ms) => new Date(ms).toLocaleTimeString('ar-SA', { timeZone: 'Asia/Riyadh', hour: 'numeric', minute: '2-digit' });
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  function renderSupport(sp){
+    if (!sp) return;
+    $('sup').hidden = false;
+    const tk = sp.tickets || [];
+    $('tkCount').hidden = !tk.length; $('tkCount').textContent = ar(tk.length) + ' طلب';
+    $('tickets').replaceChildren(...tk.map((t) => { const r = el('div', 'tk'); r.append(el('i')); const d = el('div'); d.append(el('span', '', t.text), el('small', '', t.w)); r.append(d); return r; }));
+    const st = $('state'); st.className = 'state'; st.replaceChildren(); $('reqForm').hidden = true;
+    if (sp.active) {
+      st.classList.add('live');
+      st.append(el('b', '', 'المدير وافق، تقدر تدخل الحين'), el('p', '', sp.active.reason), el('p', '', 'يقفل لحاله الساعة ' + clock(sp.active.until) + ' (باقي ' + left(sp.active.until) + ')'));
+      const go = el('button', 'enter', 'دخول الدعم'); go.type = 'button'; go.id = 'enter'; go.onclick = enter; st.append(go);
+    } else if (sp.pending) {
+      st.classList.add('wait');
+      st.append(el('b', '', 'طلبك ينتظر موافقة المدير'), el('p', '', sp.pending.reason + ' · ' + ar(sp.pending.hours) + ' ساعة'), el('p', '', 'أرسلته ' + sp.pending.w + '. الصفحة تتحدث لحالها.'));
+    } else {
+      st.append(el('b', '', 'الدخول مقفل'), el('p', '', 'اطلب الدخول، ويوصل الطلب للمدير يوافق أو يرفض.'));
+      $('reqForm').hidden = false;
+    }
+    $('log').replaceChildren(...(sp.last || []).map((l) => el('div', '', l.t + ' · ' + l.w)));
+  }
+  async function call(body){
+    const r = await fetch('/api/state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, key: store.get() }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(d.error || 'صار خطأ، حاول مرة ثانية.'); e.status = r.status; throw e; }
+    return d;
+  }
+  $('reqForm').addEventListener('submit', async (e) => {
+    e.preventDefault(); $('reqErr').hidden = true; $('reqGo').disabled = true;
+    try { const d = await call({ action: 'providerRequest', reason: $('reason').value, hours: Number($('hours').value) }); $('reason').value = ''; renderSupport(d.support); }
+    catch (er) { $('reqErr').textContent = er.message; $('reqErr').hidden = false; }
+    finally { $('reqGo').disabled = false; }
+  });
+  async function enter(){
+    const b = $('enter'); b.disabled = true; b.textContent = 'جاري الدخول...';
+    try {
+      const d = await call({ action: 'providerEnter' });
+      localStorage.setItem('talent-session-v2', JSON.stringify({ token: d.token, phone: d.phone, roles: d.roles, role: 'admin' }));
+      location.href = '/';
+    } catch (er) { b.disabled = false; b.textContent = 'دخول الدعم'; alert(er.message); show(store.get()); }
+  }
+  setInterval(() => { if (store.get() && !$('out').hidden && document.visibilityState === 'visible') show(store.get(), true); }, 15000);
   $('gate').addEventListener('submit', (e) => { e.preventDefault(); const k = $('key').value.trim(); if (k) show(k); });
   $('again').addEventListener('click', () => show(store.get()));
-  $('out-btn').addEventListener('click', () => { store.set(''); $('key').value = ''; $('out').hidden = true; $('gate').hidden = false; });
+  $('out-btn').addEventListener('click', () => { store.set(''); $('key').value = ''; $('out').hidden = true; $('sup').hidden = true; $('gate').hidden = false; });
   if (store.get()) show(store.get());
 }
 </script>

@@ -7,7 +7,13 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ---------- identity ----------
+export const SUPPORT_PHONE = 'support'; // the service provider's temporary login, only while the manager's approval lasts
+export function supportActive(db, now = Date.now()) {
+  const a = db.support && db.support.active;
+  return a && Number(a.until) > now ? a : null;
+}
 export function rolesFor(db, phone) {
+  if (phone === SUPPORT_PHONE) return supportActive(db) ? [{ type: 'admin', phone, support: true }] : [];
   const roles = [];
   const coach = db.coaches.find((c) => c.phone === phone);
   if (coach) roles.push({ type: 'coach', id: coach.id, phone });
@@ -31,8 +37,8 @@ export function httpError(status, message) {
 
 // ---------- tokens (HMAC, no third-party auth needed for the demo) ----------
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
-export function signToken(phone, secret, days = 30) {
-  const body = b64u(JSON.stringify({ phone, exp: Date.now() + days * 864e5 }));
+export function signToken(phone, secret, days = 30, exp) {
+  const body = b64u(JSON.stringify({ phone, exp: exp || Date.now() + days * 864e5 }));
   const mac = b64u(crypto.createHmac('sha256', secret).update(body).digest());
   return body + '.' + mac;
 }
@@ -339,6 +345,8 @@ const COLL_AR = { players: 'لاعب', coaches: 'مدرب', payments: 'دفعة'
   pending: 'طلب تسجيل', parents: 'ولي أمر', threads: 'محادثة', support: 'وصول الدعم الفني', prices: 'الأسعار والباقات',
   offers: 'العروض', coupons: 'كوبونات الخصم', accountants: 'المحاسبين' };
 function actorOf(db, who) {
+  if (who.support) return 'الدعم الفني · مقدّم الخدمة';
+  if (who.type === 'provider') return 'مقدّم الخدمة';
   if (who.type === 'admin') return 'مدير الأكاديمية';
   if (who.type === 'coach') return 'المدرب ' + (db.coaches.find((c) => c.id === who.id)?.n || '');
   if (who.type === 'accountant') return 'المحاسب ' + ((db.accountants || []).find((a) => a.id === who.id)?.n || '');
@@ -415,4 +423,78 @@ export function providerBill(db) {
   const byBranch = {};
   for (const p of active) byBranch[p.b || 'بدون فرع'] = (byBranch[p.b || 'بدون فرع'] || 0) + 1;
   return { active: active.length, total: ps.length, perPlayer: PER_PLAYER, amount: active.length * PER_PLAYER, byBranch };
+}
+
+// ---- maintenance requests and support access: the manager decides, the provider never edits this directly
+export const SUPPORT_HOURS = [1, 2, 4, 8, 24];
+const AR_DIGITS = (x) => String(x).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+export function whenLabel(now = new Date()) {
+  const n = riyadhNow(now); const [h, m] = n.t.split(':').map(Number);
+  return AR_DIGITS(n.d.slice(5).split('-').reverse().join('/')) + ' · ' + AR_DIGITS(((h + 11) % 12 + 1) + ':' + String(m).padStart(2, '0')) + (h < 12 ? ' ص' : ' م');
+}
+function supportOf(db) {
+  const sp = db.support || {};
+  return { active: sp.active || null, requests: sp.requests || [], log: sp.log || [], tickets: sp.tickets || [] };
+}
+export function providerSupport(db, now = Date.now()) {
+  const sp = supportOf(db), a = supportActive(db, now);
+  const pending = sp.requests.find((r) => r.status === 'بانتظار الموافقة');
+  return {
+    tickets: sp.tickets.filter((t) => t.status !== 'تم').slice(0, 20).map((t) => ({ id: t.id, text: t.text, w: t.w })),
+    pending: pending ? { reason: pending.reason, hours: pending.hours, w: pending.w } : null,
+    active: a ? { reason: a.reason, hours: a.hours, until: a.until } : null,
+    last: sp.log.slice(0, 5).map((l) => ({ t: l.t, w: l.w })),
+  };
+}
+export function supportAct(db, who, act, input, now = Date.now()) {
+  const next = clone(db);
+  const sp = next.support = supportOf(next);
+  const w = whenLabel(new Date(now));
+  const text = (v, min, max, what) => { const t = String(v || '').trim().replace(/\s+/g, ' '); if (t.length < min || t.length > max) throw httpError(400, what); return t; };
+  if (act === 'request') {
+    if (who.type !== 'provider') throw httpError(403, 'هذا لمقدّم الخدمة بس.');
+    if (supportActive(next, now)) throw httpError(400, 'عندك وصول مفتوح الحين.');
+    if (sp.requests.some((r) => r.status === 'بانتظار الموافقة')) throw httpError(400, 'عندك طلب ينتظر موافقة المدير.');
+    const hours = Number(input.hours);
+    if (!SUPPORT_HOURS.includes(hours)) throw httpError(400, 'اختر مدة من القائمة.');
+    const reason = text(input.reason, 5, 300, 'اكتب سبب الدخول (من ٥ إلى ٣٠٠ حرف).');
+    sp.requests = [{ id: now, reason, hours, w, status: 'بانتظار الموافقة' }, ...sp.requests].slice(0, 50);
+    auditNote(next, who, 'support', 'طلب وصول دعم فني ' + hours + ' ساعة: ' + reason);
+    return next;
+  }
+  if (who.type !== 'admin' || who.support) throw httpError(403, 'هذا لمدير الأكاديمية بس.');
+  if (act === 'ticket') {
+    const t = text(input.text, 5, 500, 'اكتب المشكلة (من ٥ إلى ٥٠٠ حرف).');
+    sp.tickets = [{ id: now, text: t, w, status: 'جديد' }, ...sp.tickets].slice(0, 50);
+    auditNote(next, who, 'support', 'طلب صيانة: ' + t);
+    return next;
+  }
+  if (act === 'ticketDone') {
+    const t = sp.tickets.find((x) => x.id === Number(input.id)); if (!t) throw httpError(404, 'الطلب غير موجود.');
+    t.status = 'تم'; t.doneW = w;
+    auditNote(next, who, 'support', 'إغلاق طلب صيانة: ' + t.text);
+    return next;
+  }
+  if (act === 'decide') {
+    const r = sp.requests.find((x) => x.id === Number(input.id) && x.status === 'بانتظار الموافقة'); if (!r) throw httpError(404, 'الطلب غير موجود أو انتهى.');
+    if (input.ok) {
+      r.status = 'تمت الموافقة';
+      sp.active = { id: r.id, reason: r.reason, hours: r.hours, from: now, until: now + r.hours * 3600e3, w };
+      sp.log = [{ t: 'وصول دعم فني لمدة ' + AR_DIGITS(r.hours) + ' ساعة: ' + r.reason, who: 'مقدّم الخدمة · بموافقة مدير الأكاديمية', w }, ...sp.log].slice(0, 100);
+      auditNote(next, who, 'support', 'موافقة على وصول الدعم الفني ' + r.hours + ' ساعة');
+    } else {
+      r.status = 'مرفوض';
+      sp.log = [{ t: 'طلب وصول مرفوض: ' + r.reason, who: 'مدير الأكاديمية', w }, ...sp.log].slice(0, 100);
+      auditNote(next, who, 'support', 'رفض طلب وصول الدعم الفني');
+    }
+    return next;
+  }
+  if (act === 'end') {
+    if (!sp.active) throw httpError(400, 'ما فيه وصول مفتوح.');
+    sp.active = null;
+    sp.log = [{ t: 'انتهى وصول الدعم الفني بقرار الإدارة', who: 'مدير الأكاديمية', w }, ...sp.log].slice(0, 100);
+    auditNote(next, who, 'support', 'إنهاء وصول الدعم الفني');
+    return next;
+  }
+  throw httpError(400, 'طلب غير معروف.');
 }
