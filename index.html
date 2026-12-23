@@ -1565,7 +1565,8 @@ function adminMonthCard(){
 
 // ---- Billing & support access (admin)
 const activePlayers = () => DB.players.filter(p => p.sub.st !== 'bad').length;
-const bill = () => Math.max(300, activePlayers() * 3);
+const PER_PLAYER = 5; // riyals per active player per month, as in the price quote
+const bill = () => activePlayers() * PER_PLAYER;
 function supportCard(full){
   const sp = DB.support, req = sp.requests.filter(r => r.status === 'بانتظار الموافقة');
   if (!full && !req.length && !sp.active) return '';
@@ -1582,8 +1583,7 @@ function billingCard(){
   const n = activePlayers(), b = bill();
   return `<div class="card"><div class="row between"><h3>اشتراك التطبيق</h3><span class="chip ok">شهري</span></div>
     <div class="item" style="margin-top:6px"><span>اللاعبين النشطين آخر الشهر</span><span class="num">${ar(n)}</span></div>
-    <div class="item"><span>${ar(n)} × ٣ ريال</span><span class="num">${sar(n*3)}</span></div>
-    <div class="item"><span>الحد الأدنى</span><span class="num">${sar(300)}</span></div>
+    <div class="item"><span>${ar(n)} × ${ar(PER_PLAYER)} ريال</span><span class="num">${sar(n*PER_PLAYER)}</span></div>
     <div class="total"><span>فاتورة هذا الشهر</span><span class="num">${sar(b)}</span></div>
     <div class="item" style="margin-top:8px"><span>رسائل SMS هذا الشهر</span><span class="label">تُدفع لمزود الرسائل مباشرة من حساب الأكاديمية</span></div>
     <div class="item"><span>عمولة بوابة الدفع</span><span class="label">تُخصم عند المزود من حساب الأكاديمية</span></div>
