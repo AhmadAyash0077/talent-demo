@@ -94,7 +94,7 @@ export default async function handler(req, res) {
 
     if (action === 'providerBill') {
       // the service provider sees the number of active players and the bill, and nothing else
-      const want = process.env.PROVIDER_KEY || '';
+      const want = process.env.PROVIDER_CODE || process.env.PROVIDER_KEY || ''; // PROVIDER_CODE can be revealed by the owner in Vercel
       const key = String(body.key || '');
       slowDown('provider');
       const ok = want && key.length === want.length && crypto.timingSafeEqual(Buffer.from(key), Buffer.from(want));
