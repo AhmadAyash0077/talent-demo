@@ -1,5 +1,5 @@
 // Single endpoint for the shared demo: login, read my view, save my changes, reset.
-import { rolesFor, resolveIdentity, httpError, signToken, readToken, encrypt, decrypt, viewFor, applyChanges, clockCoach, auditFor, auditNote, couponState, providerBill, validateRestore, providerSupport, supportAct, supportActive, SUPPORT_PHONE, whenLabel } from './_core.js';
+import { rolesFor, resolveIdentity, httpError, signToken, readToken, encrypt, decrypt, viewFor, applyChanges, clockCoach, auditFor, auditNote, couponState, providerBill, validateRestore, providerSupport, supportAct, supportActive, SUPPORT_PHONE, whenLabel, photoAccess, setPhotoVersion } from './_core.js';
 import seed from './_seed.js';
 import crypto from 'node:crypto';
 
@@ -30,6 +30,8 @@ async function store() {
         fs.writeFileSync(f, encrypt(db, SECRET));
         return String(fs.statSync(f).mtimeMs);
       },
+      async photoGet(pid) { const pf = f + '.photos/' + pid + '.bin'; return fs.existsSync(pf) ? decrypt(fs.readFileSync(pf), SECRET).d : null; },
+      async photoPut(pid, data) { fs.mkdirSync(f + '.photos', { recursive: true }); fs.writeFileSync(f + '.photos/' + pid + '.bin', encrypt({ d: data }, SECRET)); },
     };
   }
   const { get, put, BlobPreconditionFailedError } = await import('@vercel/blob');
@@ -48,7 +50,16 @@ async function store() {
     console.log('moved academy data to the Frankfurt store');
     return db;
   }
+  const photoPath = (pid) => 'talent/photos/' + (ENV === 'production' ? 'prod' : ENV) + '/' + pid + '.bin';
   return {
+    async photoGet(pid) {
+      const r = await get(photoPath(pid), { access: 'private', useCache: false, token });
+      if (!r) return null;
+      return decrypt(Buffer.from(await new Response(r.stream).arrayBuffer()), SECRET).d;
+    },
+    async photoPut(pid, data) {
+      await put(photoPath(pid), encrypt({ d: data }, SECRET), { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/octet-stream', token });
+    },
     async read() {
       // storage can take a moment to show a fresh write everywhere: re-read a short/garbled copy
       let lastErr;
@@ -186,6 +197,27 @@ export default async function handler(req, res) {
       const cur = await load(s);
       const who = resolveIdentity(cur.db, phone, body.role);
       const { next, etag } = await mutate((db) => supportAct(db, who, body.act, body));
+      return res.status(200).json({ state: viewFor(next, who), etag });
+    }
+
+    if (action === 'photoGet') {
+      const cur = await load(s);
+      const who = resolveIdentity(cur.db, phone, body.role);
+      const p = photoAccess(cur.db, who, String(body.pid || ''), false);
+      if (!p.photo) return res.status(200).json({ pid: p.id, v: null, data: null });
+      res.setHeader('Cache-Control', 'private, no-store');
+      return res.status(200).json({ pid: p.id, v: p.photo, data: await s.photoGet(p.id) });
+    }
+    if (action === 'photoPut') {
+      const cur = await load(s);
+      const who = resolveIdentity(cur.db, phone, body.role);
+      const pid = String(body.pid || '');
+      photoAccess(cur.db, who, pid, true);
+      const data = body.data == null ? null : String(body.data);
+      if (data !== null && (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data) || data.length > 300000)) throw httpError(400, 'الصورة كبيرة أو نوعها غير مدعوم.');
+      const v = data ? Date.now() : null;
+      if (data) await s.photoPut(pid, data);
+      const { next, etag } = await mutate((db) => setPhotoVersion(db, who, pid, v));
       return res.status(200).json({ state: viewFor(next, who), etag });
     }
 

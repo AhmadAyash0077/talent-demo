@@ -146,6 +146,16 @@ form{display:flex;flex-direction:column;gap:12px}
 .sp-ring{flex:none;width:70px;height:70px;border-radius:50%;display:grid;place-content:center;text-align:center;position:relative}
 .sp-ring::before{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--surface)}
 .sp-ring b,.sp-ring span{position:relative;line-height:1.1}.sp-ring b{font-size:20px}.sp-ring span{font-size:11px;color:var(--muted)}
+.avatar{background-size:cover;background-position:center}
+.avatar.has-photo{color:transparent;box-shadow:0 0 0 3px var(--surface),0 0 0 5px var(--orange)}
+.avatar.sm{width:38px;height:38px;font-size:16px}
+.player-head .avatar{width:76px;height:76px;font-size:30px}
+.ph-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.ph-btn{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:13px;font-weight:700;border:1px dashed var(--orange);color:var(--orange-deep);background:color-mix(in srgb,var(--orange) 8%,var(--surface));border-radius:999px;padding:5px 12px;cursor:pointer}
+.ph-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ph-note{font-size:12px;color:var(--muted);margin-top:6px}
+.att-who{display:flex;align-items:center;gap:10px;min-width:0}
+.pl-who{display:flex;align-items:center;gap:10px;min-width:0}
 .toast{background:color-mix(in srgb,var(--ok) 13%,var(--surface));border:1px solid var(--ok);color:var(--fg);border-radius:12px;padding:12px;font-size:14px}
 .err{background:color-mix(in srgb,var(--bad) 12%,var(--surface));border:1px solid var(--bad);color:var(--fg);border-radius:12px;padding:10px 12px;font-size:14px}
 
@@ -810,8 +820,8 @@ S.kids = () => {
   return `
   <section class="screen">
     ${kids.length > 1 ? `<div class="kids" role="group" aria-label="اختر الابن">${kids.map(x => `<button type="button" data-kid="${x.id}" aria-pressed="${x.id===k.id}">${esc(x.n.split(' ')[0])}</button>`).join('')}</div>` : ''}
-    <div class="card player-head"><div class="avatar">${esc(k.n[0])}</div>
-      <div style="flex:1;min-width:0"><h2 style="font-size:20px">${esc(k.n)}</h2><div class="label">${k.cat} · فرع ${k.b} · ${k.pos}</div><div class="label">المدرب: <strong>${esc(coachName(k.coach))}</strong></div></div>${k.coach ? '<button class="btn btn-ghost btn-sm" type="button" data-tab="messages">راسل المدرب</button>' : ''}</div>
+    <div class="card player-head">${avatar(k)}
+      <div style="flex:1;min-width:0"><h2 style="font-size:20px">${esc(k.n)}</h2><div class="label">${k.cat} · فرع ${k.b} · ${k.pos}</div><div class="label">المدرب: <strong>${esc(coachName(k.coach))}</strong></div>${photoPicker(k.id, !!k.photo)}${photoMsg ? `<div class="ph-note" style="color:var(--orange-deep);font-weight:700">${esc(photoMsg)}</div>` : `<div class="ph-note">الصورة ما يشوفها إلا أنت ومدربه وإدارة الأكاديمية.</div>`}</div>${k.coach ? '<button class="btn btn-ghost btn-sm" type="button" data-tab="messages">راسل المدرب</button>' : ''}</div>
     ${offersCard(true)}
     <div class="card"><h3 style="margin-bottom:6px">الإشعارات</h3>${notifHtml(k.notifs)}</div>
     <div class="card"><div class="row between"><h3>الاشتراك</h3><span class="chip ${liveSub(k).st}">${liveSub(k).label}</span></div>
@@ -844,6 +854,47 @@ function offersCard(forParent){
       <div style="flex:1;min-width:0"><strong>${esc(o.n)}</strong><div class="label">${ar(o.months)} ${Number(o.months) > 2 ? 'شهور' : Number(o.months) === 2 ? 'شهرين' : 'شهر'}${save > 0 ? ` · <span class="offer-save">توفّر ${sar(save)}</span>` : ''}</div></div>
       ${forParent ? `<button class="btn btn-orange btn-sm" type="button" data-take-offer="${o.id}" style="flex:none">اشترك</button>` : ''}</div>`; }).join('')}
   </div>`;
+}
+// ---- player photos: loaded on demand, only for people allowed to see them
+const photoCache = new Map(), photoWait = new Map();
+const CAM = '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+function avatar(p, cls = ''){
+  return `<div class="avatar ${cls}" data-pid="${p.id}" data-pv="${p.photo || ''}" aria-hidden="true">${esc((p.n || '؟')[0])}</div>`;
+}
+function paintPhoto(el, url){ el.style.backgroundImage = `url("${url}")`; el.classList.add('has-photo'); }
+function hydratePhotos(){
+  document.querySelectorAll('#app [data-pv]').forEach(el => {
+    const pid = el.dataset.pid, v = el.dataset.pv;
+    if (!v) return;
+    const c = photoCache.get(pid);
+    if (c && c.v === v) return paintPhoto(el, c.url);
+    if (!photoWait.has(pid + v)) photoWait.set(pid + v, api({action:'photoGet', ...authBody(), pid}).then(d => { if (d.data) photoCache.set(pid, {v: String(d.v), url: d.data}); }).catch(() => {}));
+    photoWait.get(pid + v).then(() => { const c2 = photoCache.get(pid); if (c2) document.querySelectorAll(`#app [data-pid="${pid}"]`).forEach(x => paintPhoto(x, c2.url)); });
+  });
+}
+// shrink to a 360px square JPEG on the phone, so uploads stay small and fast
+function shrinkPhoto(file){
+  return new Promise((ok, bad) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const S = 360, c = document.createElement('canvas'); c.width = c.height = S;
+      const m = Math.min(img.width, img.height), x = (img.width - m) / 2, y = (img.height - m) / 2;
+      c.getContext('2d').drawImage(img, x, y, m, m, 0, 0, S, S); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.82)); };
+    img.onerror = () => bad(new Error('ما قدرنا نقرأ الصورة. جرّب صورة ثانية.')); img.src = url;
+  });
+}
+let photoMsg = '';
+async function uploadPhoto(pid, file){
+  photoMsg = 'جاري رفع الصورة...'; softRender();
+  try {
+    const data = file ? await shrinkPhoto(file) : null;
+    const d = await api({action:'photoPut', ...authBody(), pid, data});
+    if (data) photoCache.set(pid, {v: String((d.state.players.find(x => x.id === pid) || {}).photo), url: data}); else photoCache.delete(pid);
+    applyState(d.state, d.etag); photoMsg = data ? 'تم حفظ الصورة.' : 'تم حذف الصورة.';
+  } catch (e) { photoMsg = e.message; }
+  softRender(); setTimeout(() => { photoMsg = ''; softRender(); }, 3500);
+}
+function photoPicker(pid, has){
+  return `<div class="ph-actions"><label class="ph-btn">${CAM}${has ? 'تغيير الصورة' : 'إضافة صورة'}<input type="file" accept="image/*" data-photo-up="${pid}" hidden></label>${has ? `<button type="button" class="ph-btn" data-photo-del="${pid}" style="border-style:solid">حذف</button>` : ''}</div>`;
 }
 // ---- Payments
 const METHODS = [
@@ -1381,7 +1432,7 @@ S.team = () => {
     ${c.inbox.length ? `<div class="card"><h3 style="margin-bottom:6px">تنبيهات</h3>${notifHtml(c.inbox)}</div>` : ''}
     <div class="card">
       <div class="row between"><div><h3>تحضير اللاعبين</h3><div class="label">${dayName(todayKey())}</div></div><span class="chip ok num">${ar(present)} / ${ar(ps.length)}</span></div>
-      <div id="attList" style="margin-top:8px">${ps.map(p => `<div class="att"><div style="min-width:0"><span>${esc(p.n)}</span><div class="label">حضور ${ar(attRate(p.att))}٪</div></div>
+      <div id="attList" style="margin-top:8px">${ps.map(p => `<div class="att"><div class="att-who">${avatar(p, 'sm')}<div style="min-width:0"><span>${esc(p.n)}</span><div class="label">حضور ${ar(attRate(p.att))}٪</div></div></div>
         <div class="seg" role="group" aria-label="${esc(p.n)}">${[['p','حاضر'],['l','متأخر'],['a','غائب']].map(([v,l]) => `<button type="button" class="${v}" data-p="${p.id}" data-v="${v}" aria-pressed="${attState[p.id]===v}">${l}</button>`).join('')}</div></div>`).join('')}</div>
       <button class="btn btn-orange" id="saveAtt" type="button" style="margin-top:12px;width:100%">حفظ وإرسال إشعار للأهالي</button>
       <div id="attMsg" class="toast" style="margin-top:10px" hidden></div>
@@ -1756,8 +1807,8 @@ const playersCore = () => {
         <select class="search" id="pFilter" style="width:auto" aria-label="الفرع"><option value="all">كل الفروع</option>${BRANCHES.map(b=>`<option ${playerFilter===b?'selected':''}>${b}</option>`).join('')}<option value="none" ${playerFilter==='none'?'selected':''}>بدون مدرب</option></select>
       </div>
       <div style="margin-top:6px">${list.map(p => `
-        <div class="list-row"><div><strong>${esc(p.n)}</strong><div class="label">${p.b} · ${p.cat} · ${p.coach ? esc(coachName(p.coach)) : '<span class="chip warn">بدون مدرب</span>'}</div></div>
-        <span class="row" style="gap:6px;flex:none">${p.parent && !DEMO_PHONES.has(p.parent) ? `<button class="btn btn-ghost btn-sm" type="button" data-newpin="${p.parent}" data-label="${esc('ولي أمر ' + p.n)}">رمز ولي الأمر</button>` : ''}<button class="btn ${p.coach?'btn-ghost':'btn-orange'} btn-sm" type="button" data-transfer="${p.id}">${p.coach?'نقل':'تعيين مدرب'}</button></span></div>
+        <div class="list-row"><div class="pl-who">${avatar(p, 'sm')}<div style="min-width:0"><strong>${esc(p.n)}</strong><div class="label">${p.b} · ${p.cat} · ${p.coach ? esc(coachName(p.coach)) : '<span class="chip warn">بدون مدرب</span>'}</div></div></div>
+        <span class="row" style="gap:6px;flex:none">${me.support ? '' : `<label class="ph-btn" title="صورة اللاعب">${CAM}<input type="file" accept="image/*" data-photo-up="${p.id}" hidden></label>`}${p.parent && !DEMO_PHONES.has(p.parent) ? `<button class="btn btn-ghost btn-sm" type="button" data-newpin="${p.parent}" data-label="${esc('ولي أمر ' + p.n)}">رمز ولي الأمر</button>` : ''}<button class="btn ${p.coach?'btn-ghost':'btn-orange'} btn-sm" type="button" data-transfer="${p.id}">${p.coach?'نقل':'تعيين مدرب'}</button></span></div>
         ${transferFor === p.id ? transferPanel(p) : ''}`).join('') || '<p class="label" style="margin:8px 0 0">ما فيه نتائج.</p>'}</div>
     </div>
   </section>`;
@@ -1896,6 +1947,7 @@ const dataCard = () => `
 // ================= Render + events =================
 function render(){
   $('app').innerHTML = (S[tab] || S.home)() + (netError ? `<div class="err" style="margin-top:12px">${esc(netError)}</div>` : '');
+  hydratePhotos();
   bind();
   sync();
 }
@@ -2072,6 +2124,9 @@ function bind(){
     monthMsg = `وصل تذكير لـ ${ar(ids.size)} مدربين.`; render();
   });
 
+  // player photos
+  $('app').querySelectorAll('[data-photo-up]').forEach(i => i.onchange = () => { const f = i.files && i.files[0]; if (f) uploadPhoto(i.dataset.photoUp, f); });
+  $('app').querySelectorAll('[data-photo-del]').forEach(b => b.onclick = () => { if (confirm('تحذف صورة اللاعب؟')) uploadPhoto(b.dataset.photoDel, null); });
   // support access: every decision goes to the server, so an old screen can't undo it
   $('app').querySelectorAll('[data-sp-ok]').forEach(b => b.onclick = () => supportDo({act:'decide', id:+b.dataset.spOk, ok:true}, 'وافقت. يقدر مقدّم الخدمة يدخل الحين من صفحته.'));
   $('app').querySelectorAll('[data-sp-no]').forEach(b => b.onclick = () => supportDo({act:'decide', id:+b.dataset.spNo, ok:false}, 'رفضت الطلب.'));
