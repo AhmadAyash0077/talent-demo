@@ -1564,6 +1564,7 @@ function adminMonthCard(){
 }
 
 // ---- Billing & support access (admin)
+// counted the same way as providerBill() in api/_core.js, so the manager and the provider see one number
 const activePlayers = () => DB.players.filter(p => p.sub.st !== 'bad').length;
 const PER_PLAYER = 5; // riyals per active player per month, as in the price quote
 const bill = () => activePlayers() * PER_PLAYER;
