@@ -131,6 +131,15 @@ form{display:flex;flex-direction:column;gap:12px}
 .field label{font-weight:700;font-size:14px}
 .field input,.field select{border:1.5px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 12px;width:100%}
 .field input:focus,.field select:focus{border-color:var(--orange);outline:none}
+.offers-card{position:relative;overflow:hidden;border:1px solid color-mix(in srgb,var(--orange) 45%,var(--line));background:linear-gradient(135deg,color-mix(in srgb,var(--orange) 16%,var(--surface)),var(--surface) 60%)}
+.offers-card h3{display:flex;align-items:center;gap:8px}
+.offer-row{display:flex;align-items:center;gap:12px;padding:12px;margin-top:8px;border-radius:14px;background:color-mix(in srgb,var(--surface) 75%,transparent);border:1px solid var(--line)}
+.offer-row.is-new{border-color:var(--orange);box-shadow:0 0 0 0 rgba(224,123,36,.55);animation:offerglow 1.6s ease-out 3}
+@keyframes offerglow{70%{box-shadow:0 0 0 10px rgba(224,123,36,0)}100%{box-shadow:0 0 0 0 rgba(224,123,36,0)}}
+.offer-price{flex:none;text-align:center;min-width:72px;padding:6px 8px;border-radius:12px;background:var(--orange);color:var(--on-accent);font-weight:700;line-height:1.2}
+.offer-price small{display:block;font-weight:400;font-size:11px;opacity:.9}
+.offer-new{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--orange);color:var(--on-accent)}
+.offer-save{color:var(--ok);font-size:12px}
 .toast{background:color-mix(in srgb,var(--ok) 13%,var(--surface));border:1px solid var(--ok);color:var(--fg);border-radius:12px;padding:12px;font-size:14px}
 .err{background:color-mix(in srgb,var(--bad) 12%,var(--surface));border:1px solid var(--bad);color:var(--fg);border-radius:12px;padding:10px 12px;font-size:14px}
 
@@ -763,6 +772,7 @@ S.kids = () => {
     ${kids.length > 1 ? `<div class="kids" role="group" aria-label="اختر الابن">${kids.map(x => `<button type="button" data-kid="${x.id}" aria-pressed="${x.id===k.id}">${esc(x.n.split(' ')[0])}</button>`).join('')}</div>` : ''}
     <div class="card player-head"><div class="avatar">${esc(k.n[0])}</div>
       <div style="flex:1;min-width:0"><h2 style="font-size:20px">${esc(k.n)}</h2><div class="label">${k.cat} · فرع ${k.b} · ${k.pos}</div><div class="label">المدرب: <strong>${esc(coachName(k.coach))}</strong></div></div>${k.coach ? '<button class="btn btn-ghost btn-sm" type="button" data-tab="messages">راسل المدرب</button>' : ''}</div>
+    ${offersCard(true)}
     <div class="card"><h3 style="margin-bottom:6px">الإشعارات</h3>${notifHtml(k.notifs)}</div>
     <div class="card"><div class="row between"><h3>الاشتراك</h3><span class="chip ${liveSub(k).st}">${liveSub(k).label}</span></div>
       <div class="label" style="margin-top:6px">${esc(k.sub.plan || 'شهري')} · ينتهي ${k.sub.until}${isSibling(k) && sibPct() ? ` · <span class="chip frz" style="font-size:11px">خصم الإخوان ${ar(sibPct())}٪</span>` : ''}</div>
@@ -778,6 +788,23 @@ S.kids = () => {
   </section>`;
 };
 
+// ---- active offers, shown to every parent and coach; the 8-second refresh brings a new one in by itself
+const SEEN_KEY = 'talent-offers-seen';
+function offersCard(forParent){
+  const list = (DB.offers || []).filter(o => o.active);
+  let seen; try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || 'null'); } catch (e) { seen = null; }
+  if (!list.length) { if (!Array.isArray(seen)) try { localStorage.setItem(SEEN_KEY, '[]'); } catch (e) {} return ''; }
+  const first = !Array.isArray(seen);
+  const isNew = o => !first && !seen.includes(o.id);
+  setTimeout(() => { try { localStorage.setItem(SEEN_KEY, JSON.stringify(list.map(o => o.id))); } catch (e) {} }, 6000);
+  return `<div class="card offers-card"><h3>العروض${list.some(isNew) ? ' <span class="offer-new">جديد</span>' : ''}</h3>
+    <div class="label">${forParent ? 'اختر العرض وادفع من هنا.' : 'عروض الأكاديمية الحالية، تقدر تبلغ فيها الأهالي.'}</div>
+    ${list.map(o => { const full = (Number(o.months)||1) * price('renew'), save = full - (Number(o.price)||0);
+      return `<div class="offer-row${isNew(o) ? ' is-new' : ''}"><div class="offer-price num">${ar(o.price)}<small>ريال</small></div>
+      <div style="flex:1;min-width:0"><strong>${esc(o.n)}</strong><div class="label">${ar(o.months)} ${Number(o.months) > 2 ? 'شهور' : Number(o.months) === 2 ? 'شهرين' : 'شهر'}${save > 0 ? ` · <span class="offer-save">توفّر ${sar(save)}</span>` : ''}</div></div>
+      ${forParent ? `<button class="btn btn-orange btn-sm" type="button" data-take-offer="${o.id}" style="flex:none">اشترك</button>` : ''}</div>`; }).join('')}
+  </div>`;
+}
 // ---- Payments
 const METHODS = [
   {k:'Apple Pay', s:'دفع فوري من الجوال'},
@@ -1310,6 +1337,7 @@ S.team = () => {
   <section class="screen">
     <div class="card"><div class="row between"><div><h3>${esc(c.n)}</h3><div class="label">فرع ${c.b} · ${c.cats}</div></div><span class="chip ok num">${ar(ps.length)} لاعب</span></div></div>
     ${coachClockCard()}
+    ${offersCard(false)}
     ${c.inbox.length ? `<div class="card"><h3 style="margin-bottom:6px">تنبيهات</h3>${notifHtml(c.inbox)}</div>` : ''}
     <div class="card">
       <div class="row between"><div><h3>تحضير اللاعبين</h3><div class="label">${dayName(todayKey())}</div></div><span class="chip ok num">${ar(present)} / ${ar(ps.length)}</span></div>
@@ -1923,6 +1951,7 @@ function bind(){
   on('consentGo','click', () => { if (!$('consentChk').checked) { $('consentErr').hidden = false; return; } DB.parents[me.phone].consent = true; DB.parents[me.phone].honor = $('honorChk').checked; render(); });
   on('honorToggle','change', e => { DB.parents[me.phone].honor = e.target.checked; });
   $('app').querySelectorAll('[data-kid]').forEach(b => b.onclick = () => { kidSel = b.dataset.kid; payDone = ''; paySheet = false; render(); });
+  $('app').querySelectorAll('[data-take-offer]').forEach(x => x.onclick = () => { payCoupon = null; payCouponErr = ''; paySheet = true; payItems = {sub:'offer:' + x.dataset.takeOffer, uniform:false, socks:false}; payMethod = 'Apple Pay'; render(); document.querySelector('[data-sub]:checked')?.scrollIntoView({behavior:'smooth', block:'center'}); });
   on('payBtn','click', () => { payCoupon = null; payCouponErr = ''; paySheet = true; payItems = {sub:'renew', uniform:false, socks:false}; payMethod = 'Apple Pay'; render(); });
   on('payCancel','click', () => { paySheet = false; render(); });
   $('app').querySelectorAll('[data-item]').forEach(c => c.onchange = () => { payItems[c.dataset.item] = c.checked; render(); });
