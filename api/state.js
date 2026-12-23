@@ -67,7 +67,7 @@ async function store() {
 async function load(s) {
   let cur = await s.read();
   if (!cur) { const etag = await s.write(seed, null); cur = { etag, db: JSON.parse(JSON.stringify(seed)) }; }
-  cache = cur;
+  cache = { ...cur, at: Date.now() };
   return cur;
 }
 
@@ -106,7 +106,7 @@ export default async function handler(req, res) {
       for (let attempt = 0; attempt < 7; attempt++) {
         const cur = await load(s);
         const next = fn(cur.db);
-        try { const etag = await s.write(next, cur.etag); cache = { etag, db: next }; return { next, etag }; }
+        try { const etag = await s.write(next, cur.etag); cache = { etag, db: next, at: Date.now() }; return { next, etag }; }
         catch (e) { if (!e.conflict) throw e; cache = null; await backoff(attempt); }
       }
       throw httpError(409, 'التخزين مشغول، حاول مرة ثانية بعد ثواني.');
@@ -155,6 +155,12 @@ export default async function handler(req, res) {
     if (body.token && !phone) throw httpError(401, 'انتهت الجلسة. سجّل دخول من جديد.');
 
     if (action === 'view') {
+      // a page asking "anything new?" every few seconds: answer from this instance's fresh copy
+      // when it was read within the last 2 seconds, so storage isn't read on every check
+      if (body.etag && body.sameRole && cache && cache.etag === body.etag && Date.now() - (cache.at || 0) < 2000) {
+        resolveIdentity(cache.db, phone, body.role);
+        return res.status(200).json({ unchanged: true, etag: cache.etag, v: VERSION });
+      }
       const cur = await load(s);
       const who = resolveIdentity(cur.db, phone, body.role);
       if (body.etag && body.etag === cur.etag && body.sameRole) return res.status(200).json({ unchanged: true, etag: cur.etag, v: VERSION });
@@ -185,7 +191,7 @@ export default async function handler(req, res) {
         auditNote(next, who, 'pin', 'إصدار رمز دخول للرقم ' + '•••••' + target.slice(-4));
         try {
           const etag = await s.write(next, cur.etag);
-          cache = { etag, db: next };
+          cache = { etag, db: next, at: Date.now() };
           return res.status(200).json({ phone: target, pin });
         } catch (e) { if (!e.conflict) throw e; cache = null; console.warn('issuePin conflict', attempt); await backoff(attempt); }
       }
@@ -200,7 +206,7 @@ export default async function handler(req, res) {
         auditNote(next, who, 'clock', body.kind === 'in' ? 'تسجيل حضور مدرب' : 'تسجيل انصراف مدرب');
         try {
           const etag = await s.write(next, cur.etag);
-          cache = { etag, db: next };
+          cache = { etag, db: next, at: Date.now() };
           return res.status(200).json({ state: viewFor(next, who), etag });
         } catch (e) { if (!e.conflict) throw e; cache = null; console.warn('clock conflict', attempt); await backoff(attempt); }
       }
@@ -226,7 +232,7 @@ export default async function handler(req, res) {
         }
         try {
           const etag = await s.write(next, cur.etag);
-          cache = { etag, db: next };
+          cache = { etag, db: next, at: Date.now() };
           return res.status(200).json({ state: viewFor(next, who), etag });
         } catch (e) {
           if (!e.conflict) throw e;
@@ -266,7 +272,7 @@ export default async function handler(req, res) {
         auditNote(next, who, 'restore', 'استرجاع نسخة احتياطية بتاريخ ' + String(body.backup.at || '').slice(0, 10));
         try {
           const etag = await s.write(next, cur.etag);
-          cache = { etag, db: next };
+          cache = { etag, db: next, at: Date.now() };
           return res.status(200).json({ state: viewFor(next, who), etag });
         } catch (e) { if (!e.conflict) throw e; cache = null; await backoff(attempt); }
       }
