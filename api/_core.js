@@ -462,6 +462,15 @@ export function supportAct(db, who, act, input, now = Date.now()) {
     auditNote(next, who, 'support', 'طلب وصول دعم فني ' + hours + ' ساعة: ' + reason);
     return next;
   }
+  if (act === 'finish') {
+    // the provider says the maintenance is done: access closes now, it can never be extended this way
+    if (!who.support) throw httpError(403, 'هذا للدعم الفني بس.');
+    if (!sp.active) throw httpError(400, 'ما فيه وصول مفتوح.');
+    sp.active = null;
+    sp.log = [{ t: 'انتهت الصيانة وقفل الدخول بطلب مقدّم الخدمة', who: 'مقدّم الخدمة', w }, ...sp.log].slice(0, 100);
+    auditNote(next, who, 'support', 'مقدّم الخدمة أنهى الصيانة وقفل الدخول');
+    return next;
+  }
   if (who.type !== 'admin' || who.support) throw httpError(403, 'هذا لمدير الأكاديمية بس.');
   if (act === 'ticket') {
     const t = text(input.text, 5, 500, 'اكتب المشكلة (من ٥ إلى ٥٠٠ حرف).');

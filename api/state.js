@@ -33,13 +33,28 @@ async function store() {
     };
   }
   const { get, put, BlobPreconditionFailedError } = await import('@vercel/blob');
+  // data lives in the Dubai store (BLOB_READ_WRITE_TOKEN); the first read after the move copies it over
+  // from the old US store (OLD_BLOB_TOKEN), which stays untouched as a backup
+  const token = process.env.BLOB_READ_WRITE_TOKEN;
+  const oldToken = process.env.OLD_BLOB_TOKEN || null;
+  async function migrate() {
+    if (!oldToken) return null;
+    const r = await get(PATH, { access: 'private', useCache: false, token: oldToken });
+    if (!r) return null;
+    const buf = Buffer.from(await new Response(r.stream).arrayBuffer());
+    const db = decrypt(buf, SECRET); // proves the copy is whole before it is written
+    try { await put(PATH, buf, { access: 'private', addRandomSuffix: false, allowOverwrite: false, contentType: 'application/octet-stream', token }); }
+    catch (e) { console.warn('migrate put', e.message); }
+    console.log('moved academy data to the Dubai store');
+    return db;
+  }
   return {
     async read() {
       // storage can take a moment to show a fresh write everywhere: re-read a short/garbled copy
       let lastErr;
       for (let i = 0; i < 5; i++) {
-        const r = await get(PATH, { access: 'private', useCache: false });
-        if (!r) return null;
+        const r = await get(PATH, { access: 'private', useCache: false, token });
+        if (!r) { if (await migrate()) continue; return null; }
         const buf = Buffer.from(await new Response(r.stream).arrayBuffer());
         // a compressed download reports a weak ETag (W/"..."); conditional writes need the strong form
         const etag = String(r.blob.etag || '').replace(/^W\//, '');
@@ -52,7 +67,7 @@ async function store() {
     async write(db, etag) {
       try {
         const res = await put(PATH, encrypt(db, SECRET), {
-          access: 'private', addRandomSuffix: false, allowOverwrite: true,
+          access: 'private', addRandomSuffix: false, allowOverwrite: true, token,
           contentType: 'application/octet-stream', ...(etag ? { ifMatch: etag } : {}),
         });
         return res.etag;
