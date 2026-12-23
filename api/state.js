@@ -1,5 +1,5 @@
 // Single endpoint for the shared demo: login, read my view, save my changes, reset.
-import { rolesFor, resolveIdentity, httpError, signToken, readToken, encrypt, decrypt, viewFor, applyChanges, clockCoach, auditFor, auditNote, couponState, providerBill, validateRestore } from './_core.js';
+import { rolesFor, resolveIdentity, httpError, signToken, readToken, encrypt, decrypt, viewFor, applyChanges, clockCoach, auditFor, auditNote, couponState, providerBill, validateRestore, providerSupport, supportAct, supportActive, SUPPORT_PHONE, whenLabel } from './_core.js';
 import seed from './_seed.js';
 import crypto from 'node:crypto';
 
@@ -92,16 +92,47 @@ export default async function handler(req, res) {
     const s = await store();
     const action = body.action;
 
-    if (action === 'providerBill') {
-      // the service provider sees the number of active players and the bill, and nothing else
+    const providerOk = () => {
       const want = process.env.PROVIDER_CODE || process.env.PROVIDER_KEY || ''; // PROVIDER_CODE can be revealed by the owner in Vercel
       const key = String(body.key || '');
       slowDown('provider');
       const ok = want && key.length === want.length && crypto.timingSafeEqual(Buffer.from(key), Buffer.from(want));
       if (!ok) throw httpError(401, 'الرمز غير صحيح.');
       tries.delete('provider');
+    };
+    // write with retries when someone else saved at the same moment
+    const mutate = async (fn) => {
+      for (let attempt = 0; attempt < 7; attempt++) {
+        const cur = await load(s);
+        const next = fn(cur.db);
+        try { const etag = await s.write(next, cur.etag); cache = { etag, db: next }; return { next, etag }; }
+        catch (e) { if (!e.conflict) throw e; cache = null; await backoff(attempt); }
+      }
+      throw httpError(409, 'التخزين مشغول، حاول مرة ثانية بعد ثواني.');
+    };
+
+    if (action === 'providerBill') {
+      // the service provider sees counts, the bill and maintenance requests, never player data
+      providerOk();
       const { db } = await load(s);
-      return res.status(200).json({ academy: 'أكاديمية المواهب', at: new Date().toISOString(), ...providerBill(db) });
+      return res.status(200).json({ academy: 'أكاديمية المواهب', at: new Date().toISOString(), ...providerBill(db), support: providerSupport(db) });
+    }
+    if (action === 'providerRequest') {
+      providerOk();
+      const { next } = await mutate((db) => supportAct(db, { type: 'provider' }, 'request', body));
+      return res.status(200).json({ support: providerSupport(next) });
+    }
+    if (action === 'providerEnter') {
+      // a login that only works until the approved time ends, or until the manager ends it
+      providerOk();
+      const { db } = await load(s);
+      const a = supportActive(db);
+      if (!a) throw httpError(403, 'ما فيه موافقة سارية من المدير.');
+      const { next } = await mutate((d) => { const n = JSON.parse(JSON.stringify(d));
+        n.support.log = [{ t: 'دخول الدعم الفني', who: 'مقدّم الخدمة', w: whenLabel() }, ...(n.support.log || [])].slice(0, 100);
+        auditNote(n, { type: 'provider' }, 'support', 'دخول الدعم الفني للتطبيق'); return n; });
+      const roles = [{ type: 'admin', phone: SUPPORT_PHONE, support: true }];
+      return res.status(200).json({ token: signToken(SUPPORT_PHONE, SECRET, 0, Number(supportActive(next).until)), phone: SUPPORT_PHONE, roles, until: supportActive(next).until });
     }
 
     if (action === 'login') {
@@ -128,6 +159,15 @@ export default async function handler(req, res) {
       if (body.etag && body.etag === cur.etag && body.sameRole) return res.status(200).json({ unchanged: true, etag: cur.etag });
       return res.status(200).json({ state: viewFor(cur.db, who), etag: cur.etag, roles: phone ? rolesFor(cur.db, phone) : [], env: ENV === 'production' ? 'production' : 'test' });
     }
+
+    if (action === 'support') {
+      const cur = await load(s);
+      const who = resolveIdentity(cur.db, phone, body.role);
+      const { next, etag } = await mutate((db) => supportAct(db, who, body.act, body));
+      return res.status(200).json({ state: viewFor(next, who), etag });
+    }
+
+    if (phone === SUPPORT_PHONE && ['issuePin', 'reset', 'backup', 'restore'].includes(action)) throw httpError(403, 'هذي للإدارة بس، مو للدعم الفني.');
 
     if (action === 'issuePin') {
       // admin gives a coach or parent a new 6-digit code; only the hash is stored
@@ -177,7 +217,10 @@ export default async function handler(req, res) {
           next.audit = (cur.db.audit || []).slice(0, 999);
           auditNote(next, who, 'reset', 'إعادة البيانات التجريبية لأول حالها');
         } else {
-          next = applyChanges(cur.db, who, body.changes);
+          // access approvals only change through the 'support' action, so an old screen can't overwrite them
+          const changes = (Array.isArray(body.changes) ? body.changes : []).filter((c) => c && c.c !== 'support');
+          body.changes = changes;
+          next = applyChanges(cur.db, who, changes);
           next.audit = [...auditFor(cur.db, next, who, body.changes), ...(cur.db.audit || [])].slice(0, 1000);
         }
         try {
