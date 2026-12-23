@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>فاتورة مقدّم الخدمة · أكاديمية المواهب</title>
+<link rel="icon" type="image/png" href="icons/icon-32.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lalezar&family=Tajawal:wght@400;500;700;800&display=swap">
+<style>
+/* Service provider's page: the monthly bill from the number of active players, with no names or player data */
+:root{color-scheme:dark;--or:#e07b24;--or2:#ffb347;--ink:#f3efe9;--muted:#b9ab98;--line:rgba(255,210,150,.16)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;min-height:100%}
+body{background:radial-gradient(120% 70% at 100% 0%,#3a2414 0%,#1a1410 40%,#0b0a09 100%) fixed;color:var(--ink);font:16px/1.6 "Tajawal",system-ui,Tahoma,sans-serif;overflow-x:clip}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.45;background-image:linear-gradient(rgba(255,200,120,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(255,200,120,.06) 1px,transparent 1px);background-size:28px 28px;mask-image:linear-gradient(180deg,#000,transparent 80%);-webkit-mask-image:linear-gradient(180deg,#000,transparent 80%)}
+h1,h2{font-family:"Lalezar","Tajawal",sans-serif;font-weight:400;margin:0;line-height:1.1}
+.wrap{max-width:860px;margin:0 auto;padding:28px max(5vw,16px) 48px;position:relative}
+.top{display:flex;align-items:center;gap:14px}
+.top img{width:58px;height:58px;filter:drop-shadow(0 0 16px rgba(240,138,36,.5))}
+.top b{display:block;font-family:"Lalezar",sans-serif;font-weight:400;font-size:24px}
+.top span{font-size:13px;color:#ffcf8a}
+.card{margin-top:26px;border-radius:26px;padding:26px;background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02));border:1px solid var(--line);box-shadow:0 30px 60px -30px rgba(0,0,0,.7)}
+label{display:block;font-weight:700;margin-bottom:8px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+input{flex:1 1 220px;font:inherit;font-size:18px;letter-spacing:2px;color:var(--ink);background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-height:48px;direction:ltr;text-align:center}
+input:focus-visible,button:focus-visible{outline:3px solid var(--or2);outline-offset:2px}
+button{font:inherit;font-weight:800;border:0;border-radius:14px;min-height:48px;padding:0 22px;cursor:pointer;background:var(--or);color:#fff}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.err{margin-top:12px;color:#ff9a8f;font-weight:700}
+.note{color:var(--muted);font-size:14px;margin:12px 0 0}
+.k{display:flex;align-items:center;gap:8px;color:#d9c3a6;font-size:14px}
+.dot{width:8px;height:8px;border-radius:50%;background:#5dffb1;box-shadow:0 0 0 0 rgba(93,255,177,.6);animation:p 1.8s infinite}
+@keyframes p{70%{box-shadow:0 0 0 9px rgba(93,255,177,0)}100%{box-shadow:0 0 0 0 rgba(93,255,177,0)}}
+.big{font-family:"Lalezar",sans-serif;font-size:clamp(64px,13vw,104px);line-height:1;margin-top:8px;color:var(--or2);background:linear-gradient(180deg,#fff6e6,#ffb347);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.big small{font-size:.3em;-webkit-text-fill-color:#ffcf8a;margin-inline-start:8px}
+.chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.chips span{padding:8px 12px;border-radius:12px;background:rgba(0,0,0,.3);border:1px solid var(--line);font-size:14px;color:#e6d6c0}
+.chips b{color:#fff}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:18px}
+.tile{border-radius:18px;padding:16px;background:rgba(0,0,0,.28);border:1px solid var(--line)}
+.tile span{display:block;color:#d9c3a6;font-size:13px}
+.tile b{display:block;font-family:"Lalezar",sans-serif;font-weight:400;font-size:30px;color:#fff}
+.tile em{font-style:normal;color:#a8927a;font-size:13px}
+h2{font-size:24px;margin-top:24px}
+.bar{display:grid;grid-template-columns:6em minmax(0,1fr) 4em;gap:12px;align-items:center;margin-top:10px}
+.trk{height:28px;border-radius:10px;background:rgba(255,255,255,.06);overflow:hidden}
+.fill{height:100%;border-radius:10px;background:linear-gradient(90deg,#b35a14,var(--or) 60%,var(--or2))}
+.bar .v{font-weight:800;text-align:left}
+.lock{display:flex;gap:12px;align-items:flex-start;margin-top:22px;padding:14px 16px;border-radius:16px;border:1px dashed rgba(255,179,71,.45);color:#e6d6c0;font-size:14px}
+.lock svg{flex:none;width:22px;height:22px;stroke:var(--or2);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+[hidden]{display:none!important}
+@media(max-width:520px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.dot{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><img src="icons/logo-invite.png" alt=""><div><b>أكاديمية المواهب</b><span>صفحة مقدّم الخدمة · الفاتورة الشهرية</span></div></div>
+
+  <form class="card" id="gate">
+    <label for="key">رمز مقدّم الخدمة</label>
+    <div class="row"><input id="key" type="password" autocomplete="current-password" inputmode="text" required><button type="submit" id="go">عرض الفاتورة</button></div>
+    <div class="err" id="err" hidden></div>
+    <p class="note">هذي الصفحة تعرض عدد اللاعبين ومبلغ الفاتورة بس. ما فيها أي اسم أو بيانات لاعب.</p>
+  </form>
+
+  <section class="card" id="out" hidden>
+    <div class="k"><span class="dot"></span><span id="when">فاتورة هذا الشهر</span></div>
+    <div class="big"><span id="amt">٠</span><small>ريال / شهر</small></div>
+    <div class="chips"><span><b id="n">٠</b> لاعب نشط</span><span>× <b id="per">٥</b> ريال</span></div>
+    <div class="grid">
+      <div class="tile"><span>لو دفعوا سنة كاملة</span><b id="year">٠</b><em>ريال · ١٢ شهر بسعر ١٠</em></div>
+      <div class="tile"><span>اللاعبين المسجلين كلهم</span><b id="total">٠</b><em>المتأخرين بالدفع ما ينحسبون</em></div>
+    </div>
+    <h2>حسب الفرع</h2>
+    <div id="bars"></div>
+    <div class="lock"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>الأرقام تنحسب من السيرفر مباشرة. الدخول على بيانات اللاعبين نفسها يحتاج إذن الإدارة من داخل التطبيق.</span></div>
+    <div class="row" style="margin-top:18px"><button type="button" id="again">تحديث</button><button type="button" class="ghost" id="out-btn">خروج</button></div>
+  </section>
+</div>
+
+<script>
+{
+  const $ = (i) => document.getElementById(i);
+  const ar = (n) => Number(n).toLocaleString('ar-SA');
+  const store = { get(){ try { return sessionStorage.getItem('pk') || ''; } catch { return ''; } }, set(v){ try { v ? sessionStorage.setItem('pk', v) : sessionStorage.removeItem('pk'); } catch {} } };
+
+  async function show(key){
+    $('err').hidden = true; $('go').disabled = true;
+    try {
+      const r = await fetch('/api/state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'providerBill', key }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'ما قدرنا نجيب الفاتورة. حاول مرة ثانية.');
+      store.set(key);
+      const now = new Date(d.at);
+      $('when').textContent = 'فاتورة ' + now.toLocaleDateString('ar-SA-u-ca-gregory', { month: 'long', year: 'numeric' }) + ' · محدّثة ' + now.toLocaleTimeString('ar-SA', { hour: 'numeric', minute: '2-digit' });
+      $('amt').textContent = ar(d.amount); $('n').textContent = ar(d.active); $('per').textContent = ar(d.perPlayer);
+      $('year').textContent = ar(d.amount * 10); $('total').textContent = ar(d.total);
+      const rows = Object.entries(d.byBranch || {}).sort((a, b) => b[1] - a[1]);
+      const max = Math.max(1, ...rows.map((x) => x[1]));
+      $('bars').innerHTML = rows.length ? '' : '<p class="note">ما فيه لاعبين نشطين.</p>';
+      for (const [b, n] of rows) {
+        const row = document.createElement('div'); row.className = 'bar';
+        const l = document.createElement('div'); l.textContent = b;
+        const t = document.createElement('div'); t.className = 'trk'; const f = document.createElement('div'); f.className = 'fill'; f.style.width = (n / max * 100) + '%'; t.append(f);
+        const v = document.createElement('div'); v.className = 'v'; v.textContent = ar(n);
+        row.append(l, t, v); $('bars').append(row);
+      }
+      $('gate').hidden = true; $('out').hidden = false;
+    } catch (e) {
+      store.set(''); $('gate').hidden = false; $('out').hidden = true;
+      $('err').textContent = e.message; $('err').hidden = false;
+    } finally { $('go').disabled = false; }
+  }
+
+  $('gate').addEventListener('submit', (e) => { e.preventDefault(); const k = $('key').value.trim(); if (k) show(k); });
+  $('again').addEventListener('click', () => show(store.get()));
+  $('out-btn').addEventListener('click', () => { store.set(''); $('key').value = ''; $('out').hidden = true; $('gate').hidden = false; });
+  if (store.get()) show(store.get());
+}
+</script>
+</body>
+</html>

@@ -406,3 +406,13 @@ export function validateRestore(b) {
   delete d.accounts; delete d.audit;
   return d;
 }
+
+// ---- the service provider's monthly bill: counts only, never a name or any player's data
+export const PER_PLAYER = 5; // riyals per active player per month (same as the manager's billing card)
+export function providerBill(db) {
+  const ps = db.players || [];
+  const active = ps.filter((p) => (p.sub && p.sub.st) !== 'bad');
+  const byBranch = {};
+  for (const p of active) byBranch[p.b || 'بدون فرع'] = (byBranch[p.b || 'بدون فرع'] || 0) + 1;
+  return { active: active.length, total: ps.length, perPlayer: PER_PLAYER, amount: active.length * PER_PLAYER, byBranch };
+}

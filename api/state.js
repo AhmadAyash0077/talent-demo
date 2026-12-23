@@ -1,5 +1,5 @@
 // Single endpoint for the shared demo: login, read my view, save my changes, reset.
-import { rolesFor, resolveIdentity, httpError, signToken, readToken, encrypt, decrypt, viewFor, applyChanges, clockCoach, auditFor, auditNote, couponState, validateRestore } from './_core.js';
+import { rolesFor, resolveIdentity, httpError, signToken, readToken, encrypt, decrypt, viewFor, applyChanges, clockCoach, auditFor, auditNote, couponState, providerBill, validateRestore } from './_core.js';
 import seed from './_seed.js';
 import crypto from 'node:crypto';
 
@@ -91,6 +91,18 @@ export default async function handler(req, res) {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const s = await store();
     const action = body.action;
+
+    if (action === 'providerBill') {
+      // the service provider sees the number of active players and the bill, and nothing else
+      const want = process.env.PROVIDER_KEY || '';
+      const key = String(body.key || '');
+      slowDown('provider');
+      const ok = want && key.length === want.length && crypto.timingSafeEqual(Buffer.from(key), Buffer.from(want));
+      if (!ok) throw httpError(401, 'الرمز غير صحيح.');
+      tries.delete('provider');
+      const { db } = await load(s);
+      return res.status(200).json({ academy: 'أكاديمية المواهب', at: new Date().toISOString(), ...providerBill(db) });
+    }
 
     if (action === 'login') {
       const phone = String(body.phone || '').replace(/\D/g, '');
