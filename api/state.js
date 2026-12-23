@@ -33,7 +33,7 @@ async function store() {
     };
   }
   const { get, put, BlobPreconditionFailedError } = await import('@vercel/blob');
-  // data lives in the Dubai store (BLOB_READ_WRITE_TOKEN); the first read after the move copies it over
+  // data lives in the Frankfurt store (BLOB_READ_WRITE_TOKEN); the first read after the move copies it over
   // from the old US store (OLD_BLOB_TOKEN), which stays untouched as a backup
   const token = process.env.BLOB_READ_WRITE_TOKEN;
   const oldToken = process.env.OLD_BLOB_TOKEN || null;
@@ -45,7 +45,7 @@ async function store() {
     const db = decrypt(buf, SECRET); // proves the copy is whole before it is written
     try { await put(PATH, buf, { access: 'private', addRandomSuffix: false, allowOverwrite: false, contentType: 'application/octet-stream', token }); }
     catch (e) { console.warn('migrate put', e.message); }
-    console.log('moved academy data to the Dubai store');
+    console.log('moved academy data to the Frankfurt store');
     return db;
   }
   return {
