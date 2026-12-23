@@ -12,6 +12,7 @@ const PATH = ENV === 'production' ? 'talent/state.bin' : 'talent/state-' + ENV +
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const backoff = (n) => sleep(Math.min(200 * 2 ** n, 2000) + Math.floor(Math.random() * 150));
 const SECRET = process.env.APP_SECRET || '';
+const VERSION = (process.env.VERCEL_GIT_COMMIT_SHA || 'local').slice(0, 12); // open pages reload when a new version goes live
 let cache = null; // { etag, db } per warm instance
 
 async function store() {
@@ -156,8 +157,8 @@ export default async function handler(req, res) {
     if (action === 'view') {
       const cur = await load(s);
       const who = resolveIdentity(cur.db, phone, body.role);
-      if (body.etag && body.etag === cur.etag && body.sameRole) return res.status(200).json({ unchanged: true, etag: cur.etag });
-      return res.status(200).json({ state: viewFor(cur.db, who), etag: cur.etag, roles: phone ? rolesFor(cur.db, phone) : [], env: ENV === 'production' ? 'production' : 'test' });
+      if (body.etag && body.etag === cur.etag && body.sameRole) return res.status(200).json({ unchanged: true, etag: cur.etag, v: VERSION });
+      return res.status(200).json({ v: VERSION, state: viewFor(cur.db, who), etag: cur.etag, roles: phone ? rolesFor(cur.db, phone) : [], env: ENV === 'production' ? 'production' : 'test' });
     }
 
     if (action === 'support') {

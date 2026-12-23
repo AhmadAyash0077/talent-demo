@@ -364,6 +364,7 @@ function coachName(id){ const c = DB.coaches.find(c => c.id === id); return c ? 
 
 // ---------- server sync ----------
 const API = '/api/state';
+let APP_V = '';
 const TOKEN_KEY = 'talent-session-v2';
 let SESSION = null; // {token, phone, roles, role}
 try { SESSION = JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null'); } catch (e) { SESSION = null; }
@@ -407,6 +408,7 @@ const authBody = () => SESSION ? {token:SESSION.token, role:me.type} : {role:'gu
 async function loadView(){
   try {
     const d = await api({action:'view', ...authBody()});
+    if (d.v && !APP_V) APP_V = d.v;
     if (d.roles && SESSION) { SESSION.roles = d.roles; saveSession(); }
     if (d.env === 'test') document.body.classList.add('is-test');
     applyState(d.state, d.etag, true); netError = '';
@@ -521,6 +523,8 @@ setInterval(async () => {
   if (diffState().length) return;
   try {
     const d = await api({action:'view', ...authBody(), etag:ETAG, sameRole:true});
+    // a new version went live: reload so this page never runs old code against the new server
+    if (d.v && APP_V && d.v !== APP_V) return location.reload();
     if (d.unchanged) return;
     const before = JSON.stringify(DB);
     applyState(d.state, d.etag);
@@ -1630,8 +1634,9 @@ function supportCard(full){
     ${full ? `
     ${asSupport ? '' : `<form id="spTicketForm" novalidate style="gap:8px;margin-top:10px;padding-top:12px;border-top:1px solid var(--line)">
       <div class="field"><label for="sp-text">طلب صيانة جديد</label><textarea id="sp-text" rows="2" maxlength="500" placeholder="مثلاً: ملف Excel ما ينرفع في فرع الجنوب"></textarea></div>
+      <div class="field"><label for="sp-hours">أسمح له يدخل يصلحها لمدة</label><select id="sp-hours"><option value="0">لا، بس أبلغه</option><option value="1">ساعة</option><option value="2" selected>ساعتين</option><option value="4">٤ ساعات</option><option value="8">٨ ساعات</option><option value="24">يوم كامل</option></select></div>
       <button class="btn btn-orange btn-sm" type="submit">إرسال لمقدّم الخدمة</button>
-      <div class="label">يوصله في صفحته، ويفتح لك الواتساب برسالة جاهزة له.</div></form>`}
+      <div class="label">يوصله في صفحته، ويفتح لك الواتساب برسالة جاهزة له. الدخول يقفل لحاله بعد المدة، وتقدر تقفله قبلها.</div></form>`}
     ${open.length ? `<strong style="font-size:14px;display:block;margin-top:12px">طلبات صيانة مفتوحة</strong>${open.map(t => `<div class="list-row"><div style="min-width:0"><span>${esc(t.text)}</span><div class="label">${esc(t.w)}</div></div>${asSupport ? '' : `<button class="linkbtn" type="button" data-sp-done="${t.id}" style="flex:none">تم الإصلاح</button>`}</div>`).join('')}` : ''}
     <strong style="font-size:14px;display:block;margin-top:12px">سجل الوصول</strong>${(sp.log || []).length ? sp.log.slice(0, 8).map(l => `<div class="list-row"><div><span>${esc(l.t)}</span><div class="label">${esc(l.who)} · ${esc(l.w)}</div></div></div>`).join('') : '<p class="label" style="margin:0">ما فيه وصول مسجل.</p>'}` : ''}
   </div>`;
@@ -2047,11 +2052,11 @@ function bind(){
   $('app').querySelectorAll('[data-sp-done]').forEach(b => b.onclick = () => supportDo({act:'ticketDone', id:+b.dataset.spDone}, 'تم إغلاق الطلب.'));
   on('endAccess','click', () => supportDo({act:'end'}, 'قفلت الوصول. الدعم الفني طلع من التطبيق.'));
   on('spTicketForm','submit', e => {
-    e.preventDefault(); const text = $('sp-text').value.trim();
+    e.preventDefault(); const text = $('sp-text').value.trim(), hours = Number($('sp-hours').value) || 0;
     if (text.length < 5) { spErr = 'اكتب المشكلة بشكل أوضح.'; spMsg = ''; return render(); }
-    const wa = `https://wa.me/${PROVIDER_WA}?text=${encodeURIComponent('طلب صيانة من أكاديمية المواهب:\n' + text)}`;
+    const wa = `https://wa.me/${PROVIDER_WA}?text=${encodeURIComponent('طلب صيانة من أكاديمية المواهب:\n' + text + (hours ? '\n\nسمحنا لك تدخل ' + hours + ' ساعة من صفحتك.' : ''))}`;
     window.open(wa, '_blank', 'noopener');
-    supportDo({act:'ticket', text}, 'انرسل الطلب لصفحة مقدّم الخدمة، وفتحت لك الواتساب برسالة جاهزة له.');
+    supportDo({act:'ticket', text, hours}, 'انرسل الطلب لصفحة مقدّم الخدمة' + (hours ? ` ويقدر يدخل ${ar(hours)} ساعة` : '') + '، وفتحت لك الواتساب برسالة جاهزة له.');
   });
   // admin payments
   const settle = (id, ok) => {

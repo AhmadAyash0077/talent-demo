@@ -467,6 +467,15 @@ export function supportAct(db, who, act, input, now = Date.now()) {
     const t = text(input.text, 5, 500, 'اكتب المشكلة (من ٥ إلى ٥٠٠ حرف).');
     sp.tickets = [{ id: now, text: t, w, status: 'جديد' }, ...sp.tickets].slice(0, 50);
     auditNote(next, who, 'support', 'طلب صيانة: ' + t);
+    // the manager asking for maintenance is also the approval to get in, for the time they pick
+    const hours = Number(input.hours);
+    if (hours) {
+      if (!SUPPORT_HOURS.includes(hours)) throw httpError(400, 'اختر مدة من القائمة.');
+      sp.requests = sp.requests.map((r) => r.status === 'بانتظار الموافقة' ? { ...r, status: 'تمت الموافقة' } : r);
+      sp.active = { id: now, reason: t, hours, from: now, until: now + hours * 3600e3, w };
+      sp.log = [{ t: 'وصول دعم فني لمدة ' + AR_DIGITS(hours) + ' ساعة: ' + t, who: 'بطلب صيانة من مدير الأكاديمية', w }, ...sp.log].slice(0, 100);
+      auditNote(next, who, 'support', 'فتح وصول الدعم الفني ' + hours + ' ساعة مع طلب الصيانة');
+    }
     return next;
   }
   if (act === 'ticketDone') {
