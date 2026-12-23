@@ -516,3 +516,20 @@ export function supportAct(db, who, act, input, now = Date.now()) {
   }
   throw httpError(400, 'طلب غير معروف.');
 }
+
+// ---- player photos: children's pictures, seen only by the player's own parent, their coach and the academy's management
+export function photoAccess(db, who, pid, write) {
+  const p = db.players.find((x) => x.id === pid);
+  if (!p) throw httpError(404, 'اللاعب غير موجود.');
+  if (who.type === 'admin' && !(write && who.support)) return p;
+  if (who.type === 'parent' && p.parent === who.phone) return p;
+  if (!write && who.type === 'coach' && p.coach === who.id) return p;
+  throw httpError(403, write ? 'صورة اللاعب يغيّرها ولي أمره أو الإدارة بس.' : 'ما تقدر تشوف صورة هذا اللاعب.');
+}
+export function setPhotoVersion(db, who, pid, v) {
+  const next = clone(db);
+  const p = next.players.find((x) => x.id === pid);
+  p.photo = v || null;
+  auditNote(next, who, 'photo', (v ? 'تحديث صورة اللاعب ' : 'حذف صورة اللاعب ') + p.n);
+  return next;
+}
