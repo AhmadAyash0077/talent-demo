@@ -118,6 +118,7 @@ textarea{min-height:76px;resize:vertical}
   const ar = (n) => Number(n).toLocaleString('ar-SA');
   const store = { get(){ try { return sessionStorage.getItem('pk') || ''; } catch { return ''; } }, set(v){ try { v ? sessionStorage.setItem('pk', v) : sessionStorage.removeItem('pk'); } catch {} } };
 
+  let last = '';
   async function show(key, quiet){
     $('err').hidden = true; $('go').disabled = true;
     try {
@@ -125,6 +126,10 @@ textarea{min-height:76px;resize:vertical}
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw Object.assign(new Error(d.error || 'ما قدرنا نجيب الفاتورة. حاول مرة ثانية.'), { status: r.status });
       store.set(key);
+      // nothing changed since the last check: leave the page exactly as it is
+      const sig = JSON.stringify({ ...d, at: undefined });
+      if (quiet && sig === last) return;
+      last = sig;
       const now = new Date(d.at);
       $('when').textContent = 'فاتورة ' + now.toLocaleDateString('ar-SA-u-ca-gregory', { month: 'long', year: 'numeric' }) + ' · محدّثة ' + now.toLocaleTimeString('ar-SA', { hour: 'numeric', minute: '2-digit' });
       $('amt').textContent = ar(d.amount); $('n').textContent = ar(d.active); $('per').textContent = ar(d.perPlayer);
@@ -165,7 +170,7 @@ textarea{min-height:76px;resize:vertical}
       const go = el('button', 'enter', 'دخول الدعم'); go.type = 'button'; go.id = 'enter'; go.onclick = enter; st.append(go);
     } else if (sp.pending) {
       st.classList.add('wait');
-      st.append(el('b', '', 'طلبك ينتظر موافقة المدير'), el('p', '', sp.pending.reason + ' · ' + ar(sp.pending.hours) + ' ساعة'), el('p', '', 'أرسلته ' + sp.pending.w + '. الصفحة تتحدث لحالها.'));
+      st.append(el('b', '', 'طلبك ينتظر موافقة المدير'), el('p', '', sp.pending.reason + ' · ' + ar(sp.pending.hours) + ' ساعة'), el('p', '', 'أرسلته ' + sp.pending.w + '. أول ما يوافق المدير يطلع لك زر الدخول هنا.'));
     } else {
       st.append(el('b', '', 'الدخول مقفل'), el('p', '', 'اطلب الدخول، ويوصل الطلب للمدير يوافق أو يرفض.'));
       $('reqForm').hidden = false;
@@ -192,7 +197,8 @@ textarea{min-height:76px;resize:vertical}
       location.href = '/';
     } catch (er) { b.disabled = false; b.textContent = 'دخول الدعم'; alert(er.message); show(store.get()); }
   }
-  setInterval(() => { if (store.get() && !$('out').hidden && document.visibilityState === 'visible') show(store.get(), true); }, 15000);
+  setInterval(() => { if (store.get() && !$('out').hidden && document.visibilityState === 'visible') show(store.get(), true); }, 4000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && store.get() && !$('out').hidden) show(store.get(), true); });
   $('gate').addEventListener('submit', (e) => { e.preventDefault(); const k = $('key').value.trim(); if (k) show(k); });
   $('again').addEventListener('click', () => show(store.get()));
   $('out-btn').addEventListener('click', () => { store.set(''); $('key').value = ''; $('out').hidden = true; $('sup').hidden = true; $('gate').hidden = false; });

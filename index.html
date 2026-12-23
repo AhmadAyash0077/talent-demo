@@ -515,12 +515,27 @@ function removeSamples(){
   for (const k of Object.keys(DB.parents)) if (DEMO_PHONES.has(k)) delete DB.parents[k];
   DB.players.forEach(p => { if (SAMPLE.coaches.includes(p.coach)) p.coach = null; });
 }
-function softRender(){ const y = window.scrollY; renderChrome(); render(); window.scrollTo(0, y); }
-setInterval(async () => {
-  if (syncing || document.visibilityState !== 'visible') return;
-  const a = document.activeElement;
-  if (a && a.matches && a.matches('input,textarea,select')) return;
+// redraw with fresh data without losing what the person is typing, where the cursor is, or the scroll
+function softRender(){
+  const y = window.scrollY, a = document.activeElement, keep = {};
+  document.querySelectorAll('#app input[id], #app textarea[id], #app select[id]').forEach(el => {
+    if (el.type === 'file' || el.type === 'hidden') return;
+    keep[el.id] = {v: el.value, c: el.checked};
+  });
+  const focusId = a && a.id && a.matches && a.matches('input,textarea,select') ? a.id : '';
+  let sel = null; try { if (focusId && typeof a.selectionStart === 'number') sel = [a.selectionStart, a.selectionEnd]; } catch (e) {}
+  renderChrome(); render();
+  for (const [id, k] of Object.entries(keep)) { const el = document.getElementById(id); if (!el) continue;
+    if (el.type === 'checkbox' || el.type === 'radio') el.checked = k.c; else if (el.value !== k.v) el.value = k.v; }
+  if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus({preventScroll:true}); try { if (sel) el.setSelectionRange(sel[0], sel[1]); } catch (e) {} } }
+  window.scrollTo(0, y);
+}
+// live updates: messages, maintenance and every change from others show up within ~3 seconds, no refresh needed
+let pulling = false;
+async function pull(){
+  if (pulling || syncing || document.visibilityState !== 'visible' || !BASE) return;
   if (diffState().length) return;
+  pulling = true;
   try {
     const d = await api({action:'view', ...authBody(), etag:ETAG, sameRole:true});
     // a new version went live: reload so this page never runs old code against the new server
@@ -530,7 +545,11 @@ setInterval(async () => {
     applyState(d.state, d.etag);
     if (JSON.stringify(DB) !== before) softRender();
   } catch (e) { if (e.status === 401 || e.status === 403) { await loadView(); go(TABS[me.type][0][0]); } }
-}, 8000);
+  finally { pulling = false; }
+}
+setInterval(pull, 3000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); });
+window.addEventListener('focus', pull);
 
 
 // ================= Session & navigation =================
